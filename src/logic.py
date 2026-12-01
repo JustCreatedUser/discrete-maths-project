@@ -39,16 +39,13 @@ def towers_csv(names: list[str], pos: list[LatLon]) -> str:
     return out.getvalue()
 
 
-def colouring_json(
-    names: list[str],
-    col: Colouring,
-    radius_km: float,
-    colour_names: list[tuple[str, str]],
-) -> str:
+def write_colouring_json(path: str, names: list[str], col: Colouring, radius_km: float,
+                         colour_names: list[tuple[str, str]]) -> None:
     """
-    Format current colors of towers as json
+    Format current colors of towers as json and write to output
     >>> print(colouring_json(["A", "B"], {0: 0, 1: 2}, 3.0, [("1", "x"), ("6", "y"), ("11", "z")]))
     {"radius_km": 3.0, "towers": {"A": "1", "B": "11"}}
     """
     towers = {n: colour_names[col[i]][0] for i, n in enumerate(names)}
-    return json.dumps({"radius_km": radius_km, "towers": towers}, ensure_ascii=False)
+    text = json.dumps({"radius_km": radius_km, "towers": towers}, ensure_ascii=False)
+    _ = Path(path).write_text(text, encoding="utf-8")
