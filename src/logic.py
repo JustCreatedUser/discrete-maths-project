@@ -1,10 +1,12 @@
 """Pure logic (no GUI imports). Test with: python -m doctest -v logic.py"""
+
 import csv
 import io
 import json
 from pathlib import Path
 
 from states import COORD_DECIMALS, Colouring, LatLon
+
 
 def load_towers(path: str | Path) -> tuple[list[str], list[LatLon]]:
     """Read a ``name,lat,lon`` CSV; raises ValueError on bad coordinates."""
@@ -18,6 +20,7 @@ def load_towers(path: str | Path) -> tuple[list[str], list[LatLon]]:
             pos.append((lat, lon))
     return names, pos
 
+
 def towers_csv(names: list[str], pos: list[LatLon]) -> str:
     """``name,lat,lon`` CSV text that load_towers reads back (names are quoted if needed).
 
@@ -29,12 +32,19 @@ def towers_csv(names: list[str], pos: list[LatLon]) -> str:
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(["name", "lat", "lon"])
-    w.writerows([n, f"{la:.{COORD_DECIMALS}f}", f"{lo:.{COORD_DECIMALS}f}"]
-                for n, (la, lo) in zip(names, pos))
+    w.writerows(
+        [n, f"{la:.{COORD_DECIMALS}f}", f"{lo:.{COORD_DECIMALS}f}"]
+        for n, (la, lo) in zip(names, pos)
+    )
     return out.getvalue()
 
-def colouring_json(names: list[str], col: Colouring, radius_km: float,
-                   colour_names: list[tuple[str, str]]) -> str:
+
+def colouring_json(
+    names: list[str],
+    col: Colouring,
+    radius_km: float,
+    colour_names: list[tuple[str, str]],
+) -> str:
     """
     Format current colors of towers as json
     >>> print(colouring_json(["A", "B"], {0: 0, 1: 2}, 3.0, [("1", "x"), ("6", "y"), ("11", "z")]))
@@ -42,4 +52,3 @@ def colouring_json(names: list[str], col: Colouring, radius_km: float,
     """
     towers = {n: colour_names[col[i]][0] for i, n in enumerate(names)}
     return json.dumps({"radius_km": radius_km, "towers": towers}, ensure_ascii=False)
-
