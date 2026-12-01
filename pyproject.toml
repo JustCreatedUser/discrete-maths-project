@@ -3,13 +3,15 @@ name = "discrete-maths-project"
 version = "0"
 dependencies = [
     "argparse>=1.4.0",
-    "matplotlib>=3.11.2",
+    "customtkinter>=6.0.0",
     "mypy>=2.4.0",
-    "networkx>=3.7",
-    "numpy>=2.5.5",
     "ruff>=0.16.7",
+    "tkintermapview>=1.32",
 ]
 requires-python = ">=3.14"
 
 [tool.mypy]
 strict = true
+[[tool.mypy.overrides]]
+module = ["customtkinter.*", "tkintermapview.*"]
+ignore_missing_imports = true
