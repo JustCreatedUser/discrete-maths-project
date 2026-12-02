@@ -1,0 +1,174 @@
+"""Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
+
+from typing import Any
+
+import customtkinter as ctk
+import tkintermapview
+
+from logic import build_edges, circle_points, solve
+from states import (
+    CHANNEL_VISUALS,
+    CIRCLE_COLOUR,
+    CIRCLE_SEGMENTS,
+    CIRCLE_WIDTH,
+    EDGE_COLOUR,
+    EDGE_WIDTH,
+    PAD,
+    RADIUS_MAX_KM,
+    RADIUS_MIN_KM,
+    RADIUS_STEP_KM,
+    SIDEBAR_WIDTH,
+    UNCOLOURED,
+    WINDOW_GEOMETRY,
+    AppState,
+)
+
+
+def build_ui(state: AppState, title: str) -> None:
+    """Build the window: sidebar on the left, map on the right."""
+    root = state["root"] = ctk.CTk()
+    root.title(title)
+    root.geometry(WINDOW_GEOMETRY)
+    root.grid_columnconfigure(1, weight=1)
+    root.grid_rowconfigure(0, weight=1)
+
+    sidebar = ctk.CTkFrame(root, width=SIDEBAR_WIDTH, corner_radius=0)
+    sidebar.grid(row=0, column=0, sticky="ns")
+    sidebar.grid_propagate(False)  # keep SIDEBAR_WIDTH
+    sidebar.grid_columnconfigure(0, weight=1)
+
+    state["radius_label"] = ctk.CTkLabel(sidebar, text="")
+    state["radius_label"].grid(
+        row=10, column=0, padx=PAD, pady=(2 * PAD, 0), sticky="w"
+    )
+    steps = round((RADIUS_MAX_KM - RADIUS_MIN_KM) / RADIUS_STEP_KM)
+    slider = state["radius_slider"] = ctk.CTkSlider(
+        sidebar,
+        from_=RADIUS_MIN_KM,
+        to=RADIUS_MAX_KM,
+        number_of_steps=steps,
+        command=lambda v: set_radius(state, v),
+    )
+    slider.grid(row=11, column=0, padx=PAD, sticky="ew")
+    slider.bind("<ButtonRelease-1>", lambda _e: rebuild(state))
+
+    sidebar.grid_rowconfigure(30, weight=1)  # push status to the bottom
+    state["status_label"] = ctk.CTkLabel(
+        sidebar, text="", justify="left", anchor="w", wraplength=SIDEBAR_WIDTH - 2 * PAD
+    )
+    state["status_label"].grid(row=31, column=0, padx=PAD, pady=PAD, sticky="ew")
+
+    state["map_widget"] = tkintermapview.TkinterMapView(root, corner_radius=0)
+    state["map_widget"].grid(row=0, column=1, sticky="nsew")
+
+
+def status(state: AppState, text: str) -> None:
+    """Show a message at the bottom of the sidebar."""
+    state["status_label"].configure(text=text)
+
+
+def set_radius(state: AppState, value: float) -> None:
+    """Store the radius (rounded to 0.1 km) and sync the label and slider."""
+    state["radius_km"] = round(float(value), 1)
+    state["radius_label"].configure(text=f"Link radius R = {state['radius_km']:.1f} km")
+    state["radius_slider"].set(state["radius_km"])
+
+
+def make_marker(state: AppState, v: int) -> Any:
+    """Create the map marker of tower v, coloured by its current channel."""
+    channel = state["current"].get(v)
+    name = "?" if channel is None else CHANNEL_VISUALS[channel][0]
+    label = f"{state['names'][v]} ({name})"  # not colour-only
+    return state["map_widget"].set_marker(
+        *state["pos"][v],
+        text=label,
+        marker_color_circle="white",
+        marker_color_outside=(
+            UNCOLOURED if channel is None else CHANNEL_VISUALS[channel][1]
+        ),
+    )
+
+
+def recolour(state: AppState, v: int) -> None:
+    """Redraw marker v (marker colours are fixed at creation)."""
+    state["markers"][v].delete()
+    state["markers"][v] = make_marker(state, v)
+
+
+def stop(state: AppState) -> None:
+    """Cancel a pending animation tick."""
+    if state["after_id"]:
+        state["root"].after_cancel(state["after_id"])
+    state["after_id"], state["playing"] = None, False
+
+
+def rebuild(state: AppState) -> None:
+    """Recompute the graph and colouring, then redraw circles, links and markers."""
+    stop(state)
+    pos = state["pos"]
+    state["edges"] = build_edges(pos, state["radius_km"])
+    state["steps"], state["final"], state["status"] = solve(len(pos), state["edges"])
+    state["step_idx"], state["current"] = 0, {}
+    for item in state["markers"] + state["paths"] + state["circles"]:
+        item.delete()
+    m, r = state["map_widget"], state["radius_km"] / 2
+    state["circles"] = [
+        m.set_polygon(
+            circle_points(p, r, CIRCLE_SEGMENTS),
+            fill_color="",
+            outline_color=CIRCLE_COLOUR,
+            border_width=CIRCLE_WIDTH,
+        )
+        for p in pos
+    ]
+    state["paths"] = [
+        m.set_path([pos[i], pos[j]], color=EDGE_COLOUR, width=EDGE_WIDTH)
+        for i, j in state["edges"]
+    ]
+    state["markers"] = [make_marker(state, v) for v in range(len(pos))]
+    hint(state)
+
+
+def hint(state: AppState) -> None:
+    """Summarise the graph and the solver result in the status line."""
+    back = sum(kind == "unassign" for kind, _, _ in state["steps"])
+    status(
+        state,
+        f"{len(state['pos'])} towers, {len(state['edges'])} links: {state['status']}."
+        f"\n{len(state['steps'])} steps ({back} backtracks).",
+    )
+
+
+def main() -> None:
+
+    state: AppState = {
+        "names": [],
+        "pos": [],
+        "next_id": 0,
+        "markers": [],
+        "paths": [],
+        "circles": [],
+        "steps": [],
+        "step_idx": 0,
+        "current": {},
+        "playing": False,
+        "after_id": None,
+        "sigint": False,
+        "edges": [],
+        "final": None,
+        "map_widget": None,
+        "play_button": None,
+        "radius_km": 2,
+        "radius_label": None,
+        "radius_slider": None,
+        "root": None,
+        "status": None,
+        "status_label": None,
+    }
+    build_ui(state, "Tower 3-colouring")
+
+    state["root"].mainloop()
+
+
+if __name__ == "__main__":
+    main()

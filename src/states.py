@@ -6,7 +6,7 @@ LatLon = tuple[float, float]  # (lat, lon) in degrees
 Edge = tuple[int, int]  # pair of linked tower indeces, (first, second), first < second
 Colouring = dict[int, int]  # tower's index -> channel index in visuals
 Status = Literal["solved", "uncolourable", "step_limit"]
-Step = Any # to be determined
+Step = Any  # to be determined
 
 NUM_COLOURS = 3  # channels are like colours
 MAX_STEPS = 20_000  # cannot redraw towers more than this
