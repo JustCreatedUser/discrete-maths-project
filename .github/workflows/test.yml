@@ -17,4 +17,4 @@ jobs:
       - name: verify strict typing
         run: uv run mypy src/*.py
       - name: Run doctests
-        run: python -m doctest src/*.py
+        run: uv run python -m doctest src/*.py
