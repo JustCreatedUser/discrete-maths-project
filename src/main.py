@@ -1,16 +1,20 @@
 """Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
 
+import argparse
+from pathlib import Path
 from typing import Any
 
 import customtkinter as ctk
 import tkintermapview
 
-from logic import build_edges, circle_points, solve
+from logic import build_edges, circle_points, load_towers, solve
 from states import (
     CHANNEL_VISUALS,
     CIRCLE_COLOUR,
     CIRCLE_SEGMENTS,
     CIRCLE_WIDTH,
+    DEFAULT_FILE,
+    DEFAULT_RADIUS_KM,
     EDGE_COLOUR,
     EDGE_WIDTH,
     PAD,
@@ -139,12 +143,37 @@ def hint(state: AppState) -> None:
     )
 
 
-def main() -> None:
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Animated 3-colouring of cell towers on a map."
+    )
+    p.add_argument(
+        "file",
+        nargs="?",
+        type=Path,
+        default=Path(__file__).parent.parent / DEFAULT_FILE,
+        help="CSV with columns name,lat,lon (default: bundled Kyiv sample)",
+    )
+    p.add_argument(
+        "-r",
+        "--radius",
+        type=float,
+        default=DEFAULT_RADIUS_KM,
+        help=f"link radius, km ({RADIUS_MIN_KM}-{RADIUS_MAX_KM}, default %(default)s)",
+    )
+    return p.parse_args()
 
+
+def main() -> None:
+    args = parse_args()
+    try:
+        names, pos = load_towers(args.file)
+    except (OSError, ValueError, KeyError) as exc:
+        raise SystemExit(f"Cannot load {args.file}: {exc}")
     state: AppState = {
-        "names": [],
-        "pos": [],
-        "next_id": 0,
+        "names": names,
+        "pos": pos,
+        "next_id": len(names),
         "markers": [],
         "paths": [],
         "circles": [],
@@ -165,8 +194,17 @@ def main() -> None:
         "status": None,
         "status_label": None,
     }
-    build_ui(state, "Tower 3-colouring")
+    build_ui(state, f"Tower 3-colouring — {args.file.name}")
 
+    set_radius(state, min(max(args.radius, RADIUS_MIN_KM), RADIUS_MAX_KM))
+    if pos:  # an empty CSV starts on a blank map
+        lats, lons = [p[0] for p in pos], [p[1] for p in pos]
+        box = (
+            (max(lats) + 0.001, min(lons) - 0.001),
+            (min(lats) - 0.001, max(lons) + 0.001),
+        )
+        state["map_widget"].fit_bounding_box(box[0], box[1])
+    rebuild(state)
     state["root"].mainloop()
 
 
