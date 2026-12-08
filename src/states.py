@@ -24,6 +24,7 @@ POLL_MS = 100  # Ctrl+C flag poll interval
 WINDOW_GEOMETRY = "1200x760"
 SIDEBAR_WIDTH, CORNER_RADIUS, PAD = 220, 10, 10
 
+CHANNEL_NAMES = ("1", "6", "11")  # 2.4 GHz non-overlapping channels, index = colour
 CHANNEL_VISUALS: list[tuple[str, str]] = [
     ("1 channel", "#E69F00"),
     ("6 channel", "#0072B2"),

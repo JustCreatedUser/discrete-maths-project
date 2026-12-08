@@ -14,37 +14,75 @@ from states import (
     LatLon,
     Status,
     Step,
+    CHANNEL_NAMES
 )
 
 
-def load_towers(path: str | Path) -> tuple[list[str], list[LatLon]]:
-    """Read a ``name,lat,lon`` CSV; raises ValueError on bad coordinates."""
-    names, pos = [], []
+def parse_channel(text: str | None) -> int | None:
+    """Channel name (1/6/11 or '1 channel' etc.) -> index 0-2; blank -> None.
+
+    >>> [parse_channel(t) for t in ("1", " 6 ", "11 channel", "", None)]
+    [0, 1, 2, None, None]
+    >>> parse_channel("3")
+    Traceback (most recent call last):
+    ...
+    ValueError: unknown channel '3' (use 1, 6, 11)
+    """
+    t = (text or "").strip().lower()
+    if t.endswith("channel"):
+        t = t[: -len("channel")].strip()
+    if t in CHANNEL_NAMES:
+        return CHANNEL_NAMES.index(t)
+    if t:
+        raise ValueError(f"unknown channel {t!r} (use {', '.join(CHANNEL_NAMES)})")
+    return None
+
+
+def load_towers(path: str | Path) -> tuple[list[str], list[LatLon], list[int | None]]:
+    """Read ``name,lat,lon[,channel]`` CSV -> (names, positions, original channels).
+
+    The channel column is optional; blank means "free".
+    Raises ValueError on bad coordinates, missing names, or unknown channels.
+    """
+    names: list[str] = []
+    pos: list[LatLon] = []
+    old: list[int | None] = []
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
+            name = row["name"].strip()
+            if not name:
+                raise ValueError("empty tower name")
             lat, lon = float(row["lat"]), float(row["lon"])
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise ValueError(f"{row['name']}: bad lat/lon ({lat}, {lon})")
-            names.append(row["name"].strip())
+                raise ValueError(f"{name}: bad lat/lon ({lat}, {lon})")
+            names.append(name)
             pos.append((lat, lon))
-    return names, pos
+            old.append(parse_channel(row.get("channel")))
+    return names, pos, old
 
 
-def towers_csv(names: list[str], pos: list[LatLon]) -> str:
-    """``name,lat,lon`` CSV text that load_towers reads back (names are quoted if needed).
+def towers_csv(
+    names: list[str], pos: list[LatLon], old: list[int | None]
+) -> str:
+    """CSV text that load_towers reads back (names quoted if needed). The channel
+    column is written only if some tower has an original channel.
 
-    >>> print(towers_csv(["Maidan", "Hill, top"], [(50.4501, 30.5234), (1.0, 2.0)]), end="")
-    name,lat,lon
-    Maidan,50.450100,30.523400
-    "Hill, top",1.000000,2.000000
+    >>> print(towers_csv(["Maidan", "Hill, top"], [(50.4501, 30.5234), (1.0, 2.0)], [0, None]), end="")
+    name,lat,lon,channel
+    Maidan,50.450100,30.523400,1
+    "Hill, top",1.000000,2.000000,
+    >>> towers_csv(["A"], [(1.0, 2.0)], [None]).splitlines()[0]
+    'name,lat,lon'
     """
+    with_channel = any(c is not None for c in old)
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(["name", "lat", "lon"])
-    w.writerows(
-        [n, f"{la:.{COORD_DECIMALS}f}", f"{lo:.{COORD_DECIMALS}f}"]
-        for n, (la, lo) in zip(names, pos)
-    )
+    w.writerow(["name", "lat", "lon"] + ["channel"] * with_channel)
+    for n, (la, lo), c in zip(names, pos, old):
+        w.writerow(
+            [n, f"{la:.{COORD_DECIMALS}f}", f"{lo:.{COORD_DECIMALS}f}"]
+            + ([CHANNEL_NAMES[c] if c is not None else ""] if with_channel else [])
+        )
     return out.getvalue()
 
 
@@ -52,29 +90,15 @@ def colouring_json(
     names: list[str],
     col: Colouring,
     radius_km: float,
-    colour_names: list[tuple[str, str]],
+    channel_names: list[str] | tuple[str, ...],
 ) -> str:
-    """
-    Format current colors of towers as json
-    >>> print(colouring_json(["A", "B"], {0: 0, 1: 2}, 3.0, [("1", "x"), ("6", "y"), ("11", "z")]))
+    """Serialize tower channel assignments as JSON.
+
+    >>> print(colouring_json(["A", "B"], {0: 0, 1: 2}, 3.0, ("1", "6", "11")))
     {"radius_km": 3.0, "towers": {"A": "1", "B": "11"}}
     """
-    towers = {n: colour_names[col[i]][0] for i, n in enumerate(names)}
+    towers = {n: channel_names[col[i]] for i, n in enumerate(names)}
     return json.dumps({"radius_km": radius_km, "towers": towers}, ensure_ascii=False)
-
-
-def write_colouring_json(
-    path: str,
-    names: list[str],
-    col: Colouring,
-    radius_km: float,
-    colour_names: list[tuple[str, str]],
-) -> None:
-    """
-    Write channels distribution like "colors" to output file
-    """
-    text = colouring_json(names, col, radius_km, colour_names)
-    _ = Path(path).write_text(text, encoding="utf-8")
 
 
 def haversine_km(a: LatLon, b: LatLon) -> float:
