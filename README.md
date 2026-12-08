@@ -29,8 +29,8 @@ If two towers' radiuses overlap, then they are considered connected and must not
 
 ### Coordinate in CSV:
 ```csv
-name,lat,lon
-Бар,49.077937,27.680731
+name,lat,lon,channel
+Бар,49.077937,27.680731,1
 ```
 
 ## Outputs
@@ -51,7 +51,7 @@ In case user adds towers and wants to save them in the same format, as input .cs
 ## Quick start
 1. `git clone https://github.com/JustCreatedUser/discrete-maths-project --depth 1`
 2. Install dependencies: `uv sync`
-3. Start: `uv run python main.py [towers.csv] [-r RADIUS_KM]`
+3. Start: `uv run python src/main.py [towers.csv] [-r RADIUS_KM]`
 
 ## Project structure
 ### `src/main.py`
