@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from states import (
+    CHANNEL_NAMES,
     COORD_DECIMALS,
     MAX_STEPS,
     NUM_COLOURS,
@@ -14,7 +15,6 @@ from states import (
     LatLon,
     Status,
     Step,
-    CHANNEL_NAMES
 )
 
 
@@ -61,9 +61,7 @@ def load_towers(path: str | Path) -> tuple[list[str], list[LatLon], list[int | N
     return names, pos, old
 
 
-def towers_csv(
-    names: list[str], pos: list[LatLon], old: list[int | None]
-) -> str:
+def towers_csv(names: list[str], pos: list[LatLon], old: list[int | None]) -> str:
     """CSV text that load_towers reads back (names quoted if needed). The channel
     column is written only if some tower has an original channel.
 
