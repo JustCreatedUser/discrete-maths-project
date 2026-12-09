@@ -1,6 +1,7 @@
 """Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
 
 import argparse
+import signal
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from states import (
     EDGE_COLOUR,
     EDGE_WIDTH,
     PAD,
+    POLL_MS,
     RADIUS_MAX_KM,
     RADIUS_MIN_KM,
     RADIUS_STEP_KM,
@@ -35,6 +37,7 @@ def build_ui(state: AppState, title: str) -> None:
     root.geometry(WINDOW_GEOMETRY)
     root.grid_columnconfigure(1, weight=1)
     root.grid_rowconfigure(0, weight=1)
+    root.protocol("WM_DELETE_WINDOW", lambda: on_close(state))
 
     sidebar = ctk.CTkFrame(root, width=SIDEBAR_WIDTH, corner_radius=0)
     sidebar.grid(row=0, column=0, sticky="ns")
@@ -143,6 +146,20 @@ def hint(state: AppState) -> None:
     )
 
 
+def poll_sigint(state: AppState) -> None:
+    """Wake periodically so Ctrl+C (SIGINT) can close the Tk loop cleanly."""
+    if state["sigint"]:
+        on_close(state)
+    else:
+        state["root"].after(POLL_MS, lambda: poll_sigint(state))
+
+
+def on_close(state: AppState) -> None:
+    """Stop animation and destroy the main window."""
+    stop(state)
+    state["root"].destroy()
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Animated 3-colouring of cell towers on a map."
@@ -167,12 +184,13 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     try:
-        names, pos = load_towers(args.file)
+        names, pos, old = load_towers(args.file)
     except (OSError, ValueError, KeyError) as exc:
         raise SystemExit(f"Cannot load {args.file}: {exc}")
     state: AppState = {
         "names": names,
         "pos": pos,
+        "old": old,
         "next_id": len(names),
         "markers": [],
         "paths": [],
@@ -195,6 +213,7 @@ def main() -> None:
         "status_label": None,
     }
     build_ui(state, f"Tower 3-colouring — {args.file.name}")
+    signal.signal(signal.SIGINT, lambda *_: state.update(sigint=True))
 
     set_radius(state, min(max(args.radius, RADIUS_MIN_KM), RADIUS_MAX_KM))
     if pos:  # an empty CSV starts on a blank map
@@ -205,6 +224,7 @@ def main() -> None:
         )
         state["map_widget"].fit_bounding_box(box[0], box[1])
     rebuild(state)
+    poll_sigint(state)
     state["root"].mainloop()
 
 
