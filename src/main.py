@@ -1,4 +1,4 @@
-"""Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
+﻿"""Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
 
 import argparse
 import signal
@@ -257,7 +257,7 @@ def main() -> None:
     try:
         names, pos, old = load_towers(args.file)
     except (OSError, ValueError, KeyError) as exc:
-        raise SystemExit(f"Cannot load {args.file}: {exc}")
+        raise SystemExit(f"Cannot load {args.file}: {exc}") from exc
 
     state: AppState = {
         "names": names,
@@ -285,7 +285,10 @@ def main() -> None:
         "status_label": None,
     }
     build_ui(state, f"Tower 3-colouring — {args.file.name}")
-    signal.signal(signal.SIGINT, lambda *_: state.update(sigint=True))
+    def update_sigint() -> None:
+        state["sigint"] = True
+
+    signal.signal(signal.SIGINT, lambda *_: update_sigint())
     set_radius(state, min(max(args.radius, RADIUS_MIN_KM), RADIUS_MAX_KM))
     if pos:  # an empty CSV starts on a blank map
         lats, lons = [p[0] for p in pos], [p[1] for p in pos]

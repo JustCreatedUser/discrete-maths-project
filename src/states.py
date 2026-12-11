@@ -1,4 +1,4 @@
-"""Types, constants and the AppState TypedDict. No logic."""
+﻿"""Types, constants and the AppState TypedDict. No logic."""
 
 from typing import Any, Literal, TypedDict
 
@@ -38,6 +38,7 @@ AppState = TypedDict(
     {
         "names": list[str],
         "pos": list[LatLon],
+        "old": list[int | None],
         "next_id": int,  # for unique names of added towers,
         "radius_km": float,
         "edges": list[Edge],
