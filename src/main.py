@@ -14,6 +14,7 @@ from states import (
     CIRCLE_COLOUR,
     CIRCLE_SEGMENTS,
     CIRCLE_WIDTH,
+    CORNER_RADIUS,
     DEFAULT_FILE,
     DEFAULT_RADIUS_KM,
     EDGE_COLOUR,
@@ -24,6 +25,7 @@ from states import (
     RADIUS_MIN_KM,
     RADIUS_STEP_KM,
     SIDEBAR_WIDTH,
+    STEP_DELAY_MS,
     UNCOLOURED,
     WINDOW_GEOMETRY,
     AppState,
@@ -43,6 +45,21 @@ def build_ui(state: AppState, title: str) -> None:
     sidebar.grid(row=0, column=0, sticky="ns")
     sidebar.grid_propagate(False)  # keep SIDEBAR_WIDTH
     sidebar.grid_columnconfigure(0, weight=1)
+
+    buttons = [
+        ("▶ Play", on_play_pause),
+        ("Reset", on_reset),
+    ]
+    for row, (text, handler) in enumerate(buttons):
+        b = ctk.CTkButton(
+            sidebar,
+            text=text,
+            corner_radius=CORNER_RADIUS,
+            command=lambda h=handler: h(state),
+        )
+        b.grid(row=row, column=0, padx=PAD, pady=(PAD, 0), sticky="ew")
+        if state["play_button"] is None:
+            state["play_button"] = b  # first button is Play
 
     state["radius_label"] = ctk.CTkLabel(sidebar, text="")
     state["radius_label"].grid(
@@ -107,6 +124,8 @@ def stop(state: AppState) -> None:
     if state["after_id"]:
         state["root"].after_cancel(state["after_id"])
     state["after_id"], state["playing"] = None, False
+    if state["play_button"] is not None:
+        state["play_button"].configure(text="▶ Play")
 
 
 def rebuild(state: AppState) -> None:
@@ -146,6 +165,56 @@ def hint(state: AppState) -> None:
     )
 
 
+def advance(state: AppState) -> bool:
+    """Apply the next delta; False (and a final message) when none is left."""
+    if state["step_idx"] >= len(state["steps"]):
+        status(state, f"Done: {state['status']} at R = {state['radius_km']} km.")
+        return False
+    kind, v, c = state["steps"][state["step_idx"]]
+    if kind == "assign":
+        state["current"][v] = c
+    else:
+        del state["current"][v]
+    state["step_idx"] += 1
+    recolour(state, v)
+    status(
+        state,
+        f"Step {state['step_idx']}/{len(state['steps'])}: "
+        f"{kind} {state['names'][v]} → {CHANNEL_VISUALS[c][0]}",
+    )
+    return True
+
+
+def tick(state: AppState) -> None:
+    """Advance one animation step and schedule the next tick if still playing."""
+    state["after_id"] = None
+    if not advance(state):
+        stop(state)
+    elif state["playing"]:
+        state["after_id"] = state["root"].after(STEP_DELAY_MS, lambda: tick(state))
+
+
+def on_play_pause(state: AppState) -> None:
+    """Toggle animation playback (or replay from the start when finished)."""
+    if state["playing"]:
+        stop(state)
+        return
+    if state["step_idx"] >= len(state["steps"]):
+        on_reset(state)
+    state["playing"] = True
+    state["play_button"].configure(text="⏸ Pause")
+    tick(state)
+
+
+def on_reset(state: AppState) -> None:
+    """Reset the animation to the initial state."""
+    stop(state)
+    state["step_idx"], state["current"] = 0, {}
+    for v in range(len(state["markers"])):
+        recolour(state, v)
+    hint(state)
+
+
 def poll_sigint(state: AppState) -> None:
     """Wake periodically so Ctrl+C (SIGINT) can close the Tk loop cleanly."""
     if state["sigint"]:
@@ -161,15 +230,16 @@ def on_close(state: AppState) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments."""
     p = argparse.ArgumentParser(
-        description="Animated 3-colouring of cell towers on a map."
+        description="Animated 3-colouring (2.4 GHz channels 1, 6, 11) of towers on a map."
     )
     p.add_argument(
         "file",
         nargs="?",
         type=Path,
         default=Path(__file__).parent.parent / DEFAULT_FILE,
-        help="CSV with columns name,lat,lon (default: bundled Kyiv sample)",
+        help="CSV: name,lat,lon[,channel] (default: bundled Kyiv sample)",
     )
     p.add_argument(
         "-r",
@@ -182,11 +252,13 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Load towers, initialise AppState, build the UI, and start the event loop."""
     args = parse_args()
     try:
         names, pos, old = load_towers(args.file)
     except (OSError, ValueError, KeyError) as exc:
         raise SystemExit(f"Cannot load {args.file}: {exc}")
+
     state: AppState = {
         "names": names,
         "pos": pos,
@@ -205,7 +277,7 @@ def main() -> None:
         "final": None,
         "map_widget": None,
         "play_button": None,
-        "radius_km": 2,
+        "radius_km": DEFAULT_RADIUS_KM,
         "radius_label": None,
         "radius_slider": None,
         "root": None,
@@ -214,15 +286,12 @@ def main() -> None:
     }
     build_ui(state, f"Tower 3-colouring — {args.file.name}")
     signal.signal(signal.SIGINT, lambda *_: state.update(sigint=True))
-
     set_radius(state, min(max(args.radius, RADIUS_MIN_KM), RADIUS_MAX_KM))
     if pos:  # an empty CSV starts on a blank map
         lats, lons = [p[0] for p in pos], [p[1] for p in pos]
-        box = (
-            (max(lats) + 0.001, min(lons) - 0.001),
-            (min(lats) - 0.001, max(lons) + 0.001),
+        state["map_widget"].fit_bounding_box(
+            (max(lats), min(lons)), (min(lats), max(lons))
         )
-        state["map_widget"].fit_bounding_box(box[0], box[1])
     rebuild(state)
     poll_sigint(state)
     state["root"].mainloop()
