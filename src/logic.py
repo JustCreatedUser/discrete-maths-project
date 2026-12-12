@@ -3,11 +3,13 @@
 import csv
 import io
 import json
+import math
 from pathlib import Path
 
 from states import (
     CHANNEL_NAMES,
     COORD_DECIMALS,
+    EARTH_RADIUS_KM,
     MAX_STEPS,
     NUM_COLOURS,
     Colouring,
@@ -101,9 +103,16 @@ def colouring_json(
 
 def haversine_km(a: LatLon, b: LatLon) -> float:
     """Great-circle distance in km.
-    TODO
+
+    >>> round(haversine_km((0.0, 0.0), (0.0, 1.0)), 1)
+    111.2
     """
-    return 10
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(h)))
 
 
 def circle_points(c: LatLon, radius_km: float, n: int) -> list[LatLon]:
