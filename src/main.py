@@ -3,13 +3,14 @@
 import argparse
 import signal
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import customtkinter as ctk
 import tkintermapview
 
 from logic import build_edges, circle_points, load_towers, solve
 from states import (
+    CHANNEL_NAMES,
     CHANNEL_VISUALS,
     CIRCLE_COLOUR,
     CIRCLE_SEGMENTS,
@@ -101,14 +102,16 @@ def set_radius(state: AppState, value: float) -> None:
 def make_marker(state: AppState, v: int) -> Any:
     """Create the map marker of tower v, coloured by its current channel."""
     channel = state["current"].get(v)
-    name = "?" if channel is None else CHANNEL_VISUALS[channel][0]
-    label = f"{state['names'][v]} ({name})"  # not colour-only
+    orig = state["old"][v]
+    ch: Callable[[int | None], str] = lambda x: "?" if x is None else CHANNEL_NAMES[x]
+    shown = orig if channel is None else channel 
+    label = f"{state['names'][v]} ({ch(orig)}→{'–' if channel is None else ch(channel)})"
     return state["map_widget"].set_marker(
         *state["pos"][v],
         text=label,
         marker_color_circle="white",
         marker_color_outside=(
-            UNCOLOURED if channel is None else CHANNEL_VISUALS[channel][1]
+            UNCOLOURED if shown is None else CHANNEL_VISUALS[shown][1]
         ),
     )
 
@@ -133,7 +136,9 @@ def rebuild(state: AppState) -> None:
     stop(state)
     pos = state["pos"]
     state["edges"] = build_edges(pos, state["radius_km"])
-    state["steps"], state["final"], state["status"] = solve(len(pos), state["edges"])
+    state["steps"], state["final"], state["status"] = solve(
+        len(pos), state["edges"], forbidden=state["old"]
+    )
     state["step_idx"], state["current"] = 0, {}
     for item in state["markers"] + state["paths"] + state["circles"]:
         item.delete()
