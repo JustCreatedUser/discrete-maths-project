@@ -9,7 +9,8 @@
 
 ## Entry point
 
-Run all terminal and map commands through `src/main.py`.
+Run all commands through `src/main.py`. Use the `map` subcommand to open
+the window, or `--help` to see the commands available in the terminal.
 
 ## Idea
 Program, that let's you determine characteristics of cell towers on a map, so that
@@ -90,7 +91,7 @@ File covering all constant variables and a global `AppState` type
 Source of truth for all calculations
 
 ## Flow schematic
-1.  **start:** `main: parse arguments -> load towers -> build ui -> draw all towers -> poll_sigint`
+1.  **start map:** `main: dispatch map command -> gui: load towers -> build UI -> draw towers`
     
     **draw all towers:** `stop current animation -> create towers and their links -> distribute channels -> redraw circles/paths/markers -> display bottom hint`
 
@@ -101,5 +102,5 @@ Source of truth for all calculations
 6. **close:**      `stop animations -> close the window -> exit`
 7. **Ctrl+C:**     `set global state by quick function -> somewhere later check state -> close`
 8. **radius:**     `slider drag -> when mouse released set global state and draw all towers`
-9. **find max radius:** `binary-search the distances between towers -> set slider position -> draw all towers`
+9. **find max radius:** `find the first impossible radius -> choose the largest valid slider value -> redraw the map`
 10. **edit towers in place:** `right-click map -> [add tower (push to global state, draw all towers), edit tower name (find closest tower to click, prompt for new name, rename tower and redraw it)]; click marker -> remove closest tower from state and redraw towers`
