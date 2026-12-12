@@ -8,7 +8,13 @@ from typing import Any, Callable
 import customtkinter as ctk
 import tkintermapview
 
-from logic import build_edges, circle_points, load_towers, solve
+from logic import (
+    build_edges,
+    circle_points,
+    haversine_km,
+    load_towers,
+    solve,
+)
 from states import (
     CHANNEL_NAMES,
     CHANNEL_VISUALS,
@@ -89,6 +95,11 @@ def build_ui(state: AppState, title: str) -> None:
     state["map_widget"].add_right_click_menu_command(
         "Add tower here",
         lambda coords: on_add_tower(state, coords),
+        pass_coords=True,
+    )
+    state["map_widget"].add_right_click_menu_command(
+        "Rename nearest tower",
+        lambda coords: on_rename_tower(state, coords),
         pass_coords=True,
     )
 
@@ -225,7 +236,7 @@ def on_reset(state: AppState) -> None:
     for v in range(len(state["markers"])):
         recolour(state, v)
     hint(state)
-    
+
 
 def on_add_tower(state: AppState, coords: LatLon) -> None:
     """Add a new tower at coords and rebuild the graph."""
@@ -240,6 +251,32 @@ def on_remove_tower(state: AppState, v: int) -> None:
     """Remove tower v and rebuild the graph."""
     del state["names"][v], state["pos"][v], state["old"][v]
     rebuild(state)
+
+
+def on_rename_tower(state: AppState, coords: LatLon) -> None:
+    """Rename the tower nearest to coords without rebuilding the graph."""
+    if not state["pos"]:
+        status(state, "No towers to rename.")
+        return
+    v = min(
+        range(len(state["pos"])),
+        key=lambda i: haversine_km(state["pos"][i], coords),
+    )
+    old_name = state["names"][v]
+    new_name = (
+        ctk.CTkInputDialog(
+            title="Rename tower", text=f"New name for {old_name}:"
+        ).get_input()
+        or ""
+    ).strip()
+    if not new_name or new_name == old_name:
+        return
+    if new_name in state["names"]:
+        status(state, f"Name “{new_name}” is already taken.")
+        return
+    state["names"][v] = new_name
+    recolour(state, v)  # label only: graph and animation unchanged
+    status(state, f"Renamed {old_name} → {new_name}.")
 
 
 def poll_sigint(state: AppState) -> None:
