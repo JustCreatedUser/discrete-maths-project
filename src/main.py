@@ -1,4 +1,15 @@
-﻿"""Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
+﻿"""Cell towers on a map, 3-coloured (2.4 GHz channels 1, 6, 11) by animated backtracking (customtkinter).
+
+Usage:  python main.py [towers.csv] [-r RADIUS_KM]
+
+Input CSV: name,lat,lon[,channel]  (channel = 1/6/11, the current channel).
+Task: assign EVERY tower a new 2.4 GHz channel (1, 6, 11), different from its
+original one, such that linked towers differ; or report that this is impossible.
+
+Towers are linked iff haversine distance <= R (unit disk graph), i.e. iff
+their R/2 coverage circles overlap. The solver records assign/unassign deltas
+(never trying a tower's original channel); tick() replays them on the markers.
+"""
 
 import argparse
 import signal
