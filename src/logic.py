@@ -213,3 +213,34 @@ def solve(
 
     status = bt(0)
     return steps, (dict(col) if status == "solved" else None), status
+
+def max_colorable_radius(
+    pos: list[LatLon], forbidden: list[int | None] | None = None
+) -> tuple[float, float | None, Status]:
+    """Colourability is monotone in R, so binary-search the sorted pairwise
+    distances. Returns (r_ok, r_fail, status): every R in [r_ok, r_fail) works.
+    ``forbidden`` as in solve(); the answer stays monotone (more edges, same lists).
+
+    >>> sq = [(0.0, 0.0), (0.0, 0.01), (0.01, 0.0), (0.01, 0.01)]   # K4 needs diagonals
+    >>> ok, fail, st = max_colorable_radius(sq); round(ok, 2), round(fail, 2), st
+    (1.11, 1.57, 'solved')
+    >>> max_colorable_radius(sq, forbidden=[0, 1, 2, 0])[:2] == (ok, fail)   # K4 still needs 4
+    True
+    """
+    n = len(pos)
+    _, _, initial = solve(n, build_edges(pos, 0.0), record=False, forbidden=forbidden)
+    if initial != "solved":
+        return 0.0, 0.0, initial
+    dists = [0.0] + sorted(
+        {haversine_km(pos[i], pos[j]) for i in range(n) for j in range(i + 1, n)}
+    )
+    lo, hi = 0, len(dists)  # dists[lo] colourable, dists[hi] not (or past end)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        _, _, st = solve(
+            n, build_edges(pos, dists[mid]), record=False, forbidden=forbidden
+        )
+        if st == "step_limit":
+            return dists[lo], dists[mid], st
+        lo, hi = (mid, hi) if st == "solved" else (lo, mid)
+    return dists[lo], (dists[hi] if hi < len(dists) else None), "solved"
