@@ -13,9 +13,10 @@ their R/2 coverage circles overlap. The solver records assign/unassign deltas
 
 import argparse
 import signal
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog
-from typing import Any, Callable
+from typing import Any
 
 import customtkinter as ctk
 import tkintermapview
