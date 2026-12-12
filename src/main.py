@@ -30,6 +30,7 @@ from states import (
     UNCOLOURED,
     WINDOW_GEOMETRY,
     AppState,
+    LatLon,
 )
 
 
@@ -85,6 +86,11 @@ def build_ui(state: AppState, title: str) -> None:
 
     state["map_widget"] = tkintermapview.TkinterMapView(root, corner_radius=0)
     state["map_widget"].grid(row=0, column=1, sticky="nsew")
+    state["map_widget"].add_right_click_menu_command(
+        "Add tower here",
+        lambda coords: on_add_tower(state, coords),
+        pass_coords=True,
+    )
 
 
 def status(state: AppState, text: str) -> None:
@@ -113,6 +119,7 @@ def make_marker(state: AppState, v: int) -> Any:
         marker_color_outside=(
             UNCOLOURED if shown is None else CHANNEL_VISUALS[shown][1]
         ),
+        command=lambda _marker: on_remove_tower(state, v),
     )
 
 
@@ -218,6 +225,21 @@ def on_reset(state: AppState) -> None:
     for v in range(len(state["markers"])):
         recolour(state, v)
     hint(state)
+    
+
+def on_add_tower(state: AppState, coords: LatLon) -> None:
+    """Add a new tower at coords and rebuild the graph."""
+    state["next_id"] += 1
+    state["names"].append(f"T{state['next_id']}")
+    state["pos"].append(coords)
+    state["old"].append(None)  # a new tower has no original channel
+    rebuild(state)
+
+
+def on_remove_tower(state: AppState, v: int) -> None:
+    """Remove tower v and rebuild the graph."""
+    del state["names"][v], state["pos"][v], state["old"][v]
+    rebuild(state)
 
 
 def poll_sigint(state: AppState) -> None:
