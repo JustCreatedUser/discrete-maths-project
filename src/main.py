@@ -325,21 +325,27 @@ def on_save(state: AppState) -> None:
         Path(path).write_text(text, encoding="utf-8")
         status(state, f"Saved to {Path(path).name}.")
 
-
 def on_find_max_radius(state: AppState) -> None:
-    """Find the largest 3-colourable radius and update the slider."""
-    r_ok, r_fail, st = max_colorable_radius(state["pos"], state["old"])
-    r = RADIUS_MAX_KM if r_fail is None else min(r_ok, RADIUS_MAX_KM)
-    r = max(RADIUS_MIN_KM, int(r / RADIUS_STEP_KM) * RADIUS_STEP_KM)
-    set_radius(state, r)
-    rebuild(state)
-    warn = " (step limit!)" if st != "solved" else ""
-    found = (
-        "Every radius is 3-colourable"
-        if r_fail is None
-        else f"Max R ≈ {r_ok:.3f} km, breaks at {r_fail:.3f} km"
-    )
-    status(state, f"{found}{warn}.\nSlider set to {state['radius_km']:.1f} km.")
+    """Set the largest colourable radius available on the slider."""
+    _, r_fail, st = max_colorable_radius(state["pos"], state["old"])
+    if st == "uncolourable":
+        status(state, "No valid channel assignment, even at R = 0 km.")
+        return
+    if st == "step_limit":
+        status(state, "Search limit reached. Maximum radius is unknown.")
+        return
+
+    min_tick = round(RADIUS_MIN_KM / RADIUS_STEP_KM)
+    max_tick = round(RADIUS_MAX_KM / RADIUS_STEP_KM)
+    for tick in range(max_tick, min_tick - 1, -1):
+        r = round(tick * RADIUS_STEP_KM, 1)
+        if r_fail is None or r < r_fail:
+            set_radius(state, r)
+            rebuild(state)
+            status(state, f"Largest colourable slider radius: {r:.1f} km.")
+            return
+
+    status(state, "No colourable radius in the slider range.")
 
 
 def poll_sigint(state: AppState) -> None:
