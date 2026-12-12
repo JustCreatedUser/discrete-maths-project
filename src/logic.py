@@ -117,9 +117,23 @@ def haversine_km(a: LatLon, b: LatLon) -> float:
 
 def circle_points(c: LatLon, radius_km: float, n: int) -> list[LatLon]:
     """Vertices of a geodesic circle, for ``set_polygon``.
-    TODO
+
+    >>> pts = circle_points((50.45, 30.52), 1.5, 8)
+    >>> len(pts), all(abs(haversine_km((50.45, 30.52), p) - 1.5) < 1e-9 for p in pts)
+    (8, True)
     """
-    return []
+    lat1, lon1, d = math.radians(c[0]), math.radians(c[1]), radius_km / EARTH_RADIUS_KM
+    pts = []
+    for b in (2 * math.pi * k / n for k in range(n)):
+        lat2 = math.asin(
+            math.sin(lat1) * math.cos(d) + math.cos(lat1) * math.sin(d) * math.cos(b)
+        )
+        lon2 = lon1 + math.atan2(
+            math.sin(b) * math.sin(d) * math.cos(lat1),
+            math.cos(d) - math.sin(lat1) * math.sin(lat2),
+        )
+        pts.append((math.degrees(lat2), math.degrees(lon2)))
+    return pts
 
 
 def build_edges(pos: list[LatLon], radius_km: float) -> list[Edge]:
