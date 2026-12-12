@@ -158,8 +158,52 @@ def solve(
     k: int = NUM_COLOURS,
     max_steps: int = MAX_STEPS,
 ) -> tuple[list[Step], Colouring | None, Status]:
-    """Backtracking k-colouring, highest degree first. With ``record`` it also
-    returns every assign/unassign delta for the animation.
-    TODO
+    """Colour the graph by backtracking, visiting high-degree vertices first.
+
+    >>> solve(3, [(0, 1), (1, 2), (0, 2)], record=False)
+    ([], {0: 0, 1: 1, 2: 2}, 'solved')
+    >>> k4 = [(i, j) for i in range(4) for j in range(i + 1, 4)]
+    >>> solve(4, k4)[2]
+    'uncolourable'
+    >>> solve(4, k4, max_steps=5)[2]
+    'step_limit'
     """
-    return [], None, "uncolourable"
+    adj: list[set[int]] = [set() for _ in range(n)]
+    for i, j in edges:
+        adj[i].add(j)
+        adj[j].add(i)
+
+    order = sorted(range(n), key=lambda v: (-len(adj[v]), v))
+    col: Colouring = {}
+    steps: list[Step] = []
+    budget = max_steps
+
+    def bt(i: int) -> Status:
+        nonlocal budget
+        if i == len(order):
+            return "solved"
+
+        v = order[i]
+        for c in range(k):
+            if any(col.get(u) == c for u in adj[v]):
+                continue
+            if budget <= 0:
+                return "step_limit"
+
+            budget -= 1
+            col[v] = c
+            if record:
+                steps.append(("assign", v, c))
+
+            result = bt(i + 1)
+            if result != "uncolourable":
+                return result
+
+            del col[v]
+            if record:
+                steps.append(("unassign", v, c))
+
+        return "uncolourable"
+
+    status = bt(0)
+    return steps, (dict(col) if status == "solved" else None), status
