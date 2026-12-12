@@ -3,6 +3,7 @@
 import argparse
 import signal
 from pathlib import Path
+from tkinter import filedialog
 from typing import Any, Callable
 
 import customtkinter as ctk
@@ -11,9 +12,11 @@ import tkintermapview
 from logic import (
     build_edges,
     circle_points,
+    colouring_json,
     haversine_km,
     load_towers,
     solve,
+    towers_csv,
 )
 from states import (
     CHANNEL_NAMES,
@@ -57,6 +60,8 @@ def build_ui(state: AppState, title: str) -> None:
     buttons = [
         ("▶ Play", on_play_pause),
         ("Reset", on_reset),
+        ("Save channels…", on_save),
+        ("Save towers…", on_save_towers),
     ]
     for row, (text, handler) in enumerate(buttons):
         b = ctk.CTkButton(
@@ -277,6 +282,34 @@ def on_rename_tower(state: AppState, coords: LatLon) -> None:
     state["names"][v] = new_name
     recolour(state, v)  # label only: graph and animation unchanged
     status(state, f"Renamed {old_name} → {new_name}.")
+
+
+def on_save_towers(state: AppState) -> None:
+    """Save current tower names, coordinates, and original channels to a CSV file."""
+    path = filedialog.asksaveasfilename(
+        defaultextension=".csv", filetypes=[("CSV", "*.csv")]
+    )
+    if path:
+        Path(path).write_text(
+            towers_csv(state["names"], state["pos"], state["old"]), encoding="utf-8"
+        )
+        status(state, f"Saved {len(state['names'])} towers to {Path(path).name}.")
+
+
+def on_save(state: AppState) -> None:
+    """Save the solved channel assignment to a JSON file."""
+    if state["final"] is None:
+        status(state, "Nothing to save: no 3-colouring at this radius.")
+        return
+    path = filedialog.asksaveasfilename(
+        defaultextension=".json", filetypes=[("JSON", "*.json")]
+    )
+    if path:
+        text = colouring_json(
+            state["names"], state["final"], state["radius_km"], CHANNEL_NAMES
+        )
+        Path(path).write_text(text, encoding="utf-8")
+        status(state, f"Saved to {Path(path).name}.")
 
 
 def poll_sigint(state: AppState) -> None:
