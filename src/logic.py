@@ -124,9 +124,17 @@ def circle_points(c: LatLon, radius_km: float, n: int) -> list[LatLon]:
 
 def build_edges(pos: list[LatLon], radius_km: float) -> list[Edge]:
     """Unit disk graph: link i < j iff distance <= radius_km.
-    TODO
+
+    >>> pos = [(0.0, 0.0), (0.0, 0.01), (0.0, 0.03)]     # ~1.11 km, then ~2.22 km
+    >>> build_edges(pos, 1.2), build_edges(pos, 3.5)
+    ([(0, 1)], [(0, 1), (0, 2), (1, 2)])
     """
-    return []
+    return [
+        (i, j)
+        for i in range(len(pos))
+        for j in range(i + 1, len(pos))
+        if haversine_km(pos[i], pos[j]) <= radius_km
+    ]
 
 
 def solve(
