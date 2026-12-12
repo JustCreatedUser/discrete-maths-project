@@ -7,10 +7,9 @@
 - Ohlashennyi Vladyslav
 - Kateryna Bondariuk
 
-## Entry points
+## Entry point
 
-- Terminal: `src/cli.py`
-- Interactive map: `src/main.py`
+Run all terminal and map commands through `src/main.py`.
 
 ## Idea
 Program, that let's you determine characteristics of cell towers on a map, so that
@@ -54,8 +53,8 @@ In case user adds towers and wants to save them in the same format, as input .cs
 ## Quick start
 1. `git clone https://github.com/JustCreatedUser/discrete-maths-project --depth 1`
 2. Install dependencies: `uv sync`
-3. Terminal commands: `uv run python src/cli.py --help`
-4. Open the map: `uv run python src/main.py [towers.csv] [-r RADIUS_KM]`
+3. Terminal commands: `uv run python src/main.py --help`
+4. Open the map: `uv run python src/main.py map -f towers_kyiv.csv`
 
 ### Terminal examples
 
@@ -64,12 +63,13 @@ the default. CSV and JSON output goes to the terminal unless you specify
 `-o FILE`. Use the saved CSV as input to the next command.
 
 ```bash
-uv run python src/cli.py list
-uv run python src/cli.py solve --radius 3 -o channels.json
-uv run python src/cli.py max-radius
-uv run python src/cli.py add "New tower" 50.45 30.53 --channel 6 -o edited.csv
-uv run python src/cli.py rename "New tower" "Kyiv East" -f edited.csv -o edited.csv
-uv run python src/cli.py remove "Kyiv East" -f edited.csv -o edited.csv
+uv run python src/main.py list
+uv run python src/main.py solve --radius 3 -o channels.json
+uv run python src/main.py max-radius
+uv run python src/main.py map -f towers_kyiv.csv
+uv run python src/main.py add "New tower" 50.45 30.53 --channel 6 -o edited.csv
+uv run python src/main.py rename "New tower" "Kyiv East" -f edited.csv -o edited.csv
+uv run python src/main.py remove "Kyiv East" -f edited.csv -o edited.csv
 ```
 
 The `--channel` flag on `add` sets the tower's existing channel. The solver
@@ -78,10 +78,12 @@ kilometres. Its upper bound is excluded because links appear at exactly
 that distance.
 
 ## Project structure
-### `src/cli.py`
-Terminal commands for editing towers, assigning channels, and finding radius bounds
 ### `src/main.py`
-GUI entry point, covering UI initialisation and binding logic to visual interactions
+Single entry point for the command line and the map
+### `src/cli.py`
+Argument parsing and terminal commands for editing towers, assigning channels, and finding radius bounds
+### `src/gui.py`
+Map window, animation, and interactive controls
 ### `src/states.py`
 File covering all constant variables and a global `AppState` type
 ### `src/logic.py`

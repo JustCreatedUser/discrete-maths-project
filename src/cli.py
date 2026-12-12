@@ -44,18 +44,22 @@ def make_parser() -> argparse.ArgumentParser:
         "-o", "--output", type=Path, help="write to a file (default: stdout)"
     )
 
-    commands = parser.add_subparsers(dest="command", required=True)
-    file_options = [input_options, output_options]
-    commands.add_parser("list", parents=file_options, help="list or export towers as CSV")
-    colour = commands.add_parser(
-        "solve", parents=file_options, help="assign channels as JSON"
-    )
-    colour.add_argument(
+    radius_options = argparse.ArgumentParser(add_help=False)
+    radius_options.add_argument(
         "-r",
         "--radius",
         type=radius_km,
         default=DEFAULT_RADIUS_KM,
         help=f"link radius in km (default: {DEFAULT_RADIUS_KM})",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    file_options = [input_options, output_options]
+    commands.add_parser("list", parents=file_options, help="list or export towers as CSV")
+    commands.add_parser(
+        "solve", parents=[*file_options, radius_options], help="assign channels as JSON"
+    )
+    commands.add_parser(
+        "map", parents=[input_options, radius_options], help="open the interactive map"
     )
     commands.add_parser(
         "max-radius", parents=[input_options], help="find the feasible radius range"
@@ -111,6 +115,12 @@ def write_output(text: str, output: Path | None) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "map":
+        from gui import open_map
+
+        open_map(args.file, args.radius)
+        return 0
+
     try:
         names, positions, old = load_towers(args.file)
     except (OSError, ValueError, KeyError, AttributeError, TypeError, csv.Error) as exc:
