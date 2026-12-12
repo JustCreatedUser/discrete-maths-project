@@ -15,6 +15,7 @@ from logic import (
     colouring_json,
     haversine_km,
     load_towers,
+    max_colorable_radius,
     solve,
     towers_csv,
 )
@@ -62,6 +63,7 @@ def build_ui(state: AppState, title: str) -> None:
         ("Reset", on_reset),
         ("Save channels…", on_save),
         ("Save towers…", on_save_towers),
+        ("Find max radius", on_find_max_radius),
     ]
     for row, (text, handler) in enumerate(buttons):
         b = ctk.CTkButton(
@@ -310,6 +312,22 @@ def on_save(state: AppState) -> None:
         )
         Path(path).write_text(text, encoding="utf-8")
         status(state, f"Saved to {Path(path).name}.")
+
+
+def on_find_max_radius(state: AppState) -> None:
+    """Find the largest 3-colourable radius and update the slider."""
+    r_ok, r_fail, st = max_colorable_radius(state["pos"], state["old"])
+    r = RADIUS_MAX_KM if r_fail is None else min(r_ok, RADIUS_MAX_KM)
+    r = max(RADIUS_MIN_KM, int(r / RADIUS_STEP_KM) * RADIUS_STEP_KM)
+    set_radius(state, r)
+    rebuild(state)
+    warn = " (step limit!)" if st != "solved" else ""
+    found = (
+        "Every radius is 3-colourable"
+        if r_fail is None
+        else f"Max R ≈ {r_ok:.3f} km, breaks at {r_fail:.3f} km"
+    )
+    status(state, f"{found}{warn}.\nSlider set to {state['radius_km']:.1f} km.")
 
 
 def poll_sigint(state: AppState) -> None:
