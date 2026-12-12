@@ -157,6 +157,7 @@ def solve(
     record: bool = True,
     k: int = NUM_COLOURS,
     max_steps: int = MAX_STEPS,
+    forbidden: list[int | None] | None = None,
 ) -> tuple[list[Step], Colouring | None, Status]:
     """Colour the graph by backtracking, visiting high-degree vertices first.
 
@@ -167,6 +168,9 @@ def solve(
     'uncolourable'
     >>> solve(4, k4, max_steps=5)[2]
     'step_limit'
+    >>> tri = [(0, 1), (1, 2), (0, 2)]
+    >>> solve(3, tri, forbidden=[0, 1, 2])[1]
+    {0: 1, 1: 2, 2: 0}
     """
     adj: list[set[int]] = [set() for _ in range(n)]
     for i, j in edges:
@@ -185,6 +189,8 @@ def solve(
 
         v = order[i]
         for c in range(k):
+            if forbidden and forbidden[v] == c:
+                continue
             if any(col.get(u) == c for u in adj[v]):
                 continue
             if budget <= 0:
