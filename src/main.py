@@ -1,15 +1,38 @@
-﻿"""Cell towers on a map, 3-coloured by animated backtracking (customtkinter)."""
+﻿"""Cell towers on a map, 3-coloured (2.4 GHz channels 1, 6, 11) by animated backtracking (customtkinter).
+
+Usage:  python main.py [towers.csv] [-r RADIUS_KM]
+
+Input CSV: name,lat,lon[,channel]  (channel = 1/6/11, the current channel).
+Task: assign EVERY tower a new 2.4 GHz channel (1, 6, 11), different from its
+original one, such that linked towers differ; or report that this is impossible.
+
+Towers are linked iff haversine distance <= R (unit disk graph), i.e. iff
+their R/2 coverage circles overlap. The solver records assign/unassign deltas
+(never trying a tower's original channel); tick() replays them on the markers.
+"""
 
 import argparse
 import signal
+from collections.abc import Callable
 from pathlib import Path
+from tkinter import filedialog
 from typing import Any
 
 import customtkinter as ctk
 import tkintermapview
 
-from logic import build_edges, circle_points, load_towers, solve
+from logic import (
+    build_edges,
+    circle_points,
+    colouring_json,
+    haversine_km,
+    load_towers,
+    max_colorable_radius,
+    solve,
+    towers_csv,
+)
 from states import (
+    CHANNEL_NAMES,
     CHANNEL_VISUALS,
     CIRCLE_COLOUR,
     CIRCLE_SEGMENTS,
@@ -29,6 +52,7 @@ from states import (
     UNCOLOURED,
     WINDOW_GEOMETRY,
     AppState,
+    LatLon,
 )
 
 
@@ -49,6 +73,9 @@ def build_ui(state: AppState, title: str) -> None:
     buttons = [
         ("▶ Play", on_play_pause),
         ("Reset", on_reset),
+        ("Save channels…", on_save),
+        ("Save towers…", on_save_towers),
+        ("Find max radius", on_find_max_radius),
     ]
     for row, (text, handler) in enumerate(buttons):
         b = ctk.CTkButton(
@@ -84,6 +111,16 @@ def build_ui(state: AppState, title: str) -> None:
 
     state["map_widget"] = tkintermapview.TkinterMapView(root, corner_radius=0)
     state["map_widget"].grid(row=0, column=1, sticky="nsew")
+    state["map_widget"].add_right_click_menu_command(
+        "Add tower here",
+        lambda coords: on_add_tower(state, coords),
+        pass_coords=True,
+    )
+    state["map_widget"].add_right_click_menu_command(
+        "Rename nearest tower",
+        lambda coords: on_rename_tower(state, coords),
+        pass_coords=True,
+    )
 
 
 def status(state: AppState, text: str) -> None:
@@ -101,15 +138,18 @@ def set_radius(state: AppState, value: float) -> None:
 def make_marker(state: AppState, v: int) -> Any:
     """Create the map marker of tower v, coloured by its current channel."""
     channel = state["current"].get(v)
-    name = "?" if channel is None else CHANNEL_VISUALS[channel][0]
-    label = f"{state['names'][v]} ({name})"  # not colour-only
+    orig = state["old"][v]
+    ch: Callable[[int | None], str] = lambda x: "?" if x is None else CHANNEL_NAMES[x]
+    shown = orig if channel is None else channel 
+    label = f"{state['names'][v]} ({ch(orig)}→{'–' if channel is None else ch(channel)})"
     return state["map_widget"].set_marker(
         *state["pos"][v],
         text=label,
         marker_color_circle="white",
         marker_color_outside=(
-            UNCOLOURED if channel is None else CHANNEL_VISUALS[channel][1]
+            UNCOLOURED if shown is None else CHANNEL_VISUALS[shown][1]
         ),
+        command=lambda _marker: on_remove_tower(state, v),
     )
 
 
@@ -133,7 +173,9 @@ def rebuild(state: AppState) -> None:
     stop(state)
     pos = state["pos"]
     state["edges"] = build_edges(pos, state["radius_km"])
-    state["steps"], state["final"], state["status"] = solve(len(pos), state["edges"])
+    state["steps"], state["final"], state["status"] = solve(
+        len(pos), state["edges"], forbidden=state["old"]
+    )
     state["step_idx"], state["current"] = 0, {}
     for item in state["markers"] + state["paths"] + state["circles"]:
         item.delete()
@@ -213,6 +255,91 @@ def on_reset(state: AppState) -> None:
     for v in range(len(state["markers"])):
         recolour(state, v)
     hint(state)
+
+
+def on_add_tower(state: AppState, coords: LatLon) -> None:
+    """Add a new tower at coords and rebuild the graph."""
+    state["next_id"] += 1
+    state["names"].append(f"T{state['next_id']}")
+    state["pos"].append(coords)
+    state["old"].append(None)  # a new tower has no original channel
+    rebuild(state)
+
+
+def on_remove_tower(state: AppState, v: int) -> None:
+    """Remove tower v and rebuild the graph."""
+    del state["names"][v], state["pos"][v], state["old"][v]
+    rebuild(state)
+
+
+def on_rename_tower(state: AppState, coords: LatLon) -> None:
+    """Rename the tower nearest to coords without rebuilding the graph."""
+    if not state["pos"]:
+        status(state, "No towers to rename.")
+        return
+    v = min(
+        range(len(state["pos"])),
+        key=lambda i: haversine_km(state["pos"][i], coords),
+    )
+    old_name = state["names"][v]
+    new_name = (
+        ctk.CTkInputDialog(
+            title="Rename tower", text=f"New name for {old_name}:"
+        ).get_input()
+        or ""
+    ).strip()
+    if not new_name or new_name == old_name:
+        return
+    if new_name in state["names"]:
+        status(state, f"Name “{new_name}” is already taken.")
+        return
+    state["names"][v] = new_name
+    recolour(state, v)  # label only: graph and animation unchanged
+    status(state, f"Renamed {old_name} → {new_name}.")
+
+
+def on_save_towers(state: AppState) -> None:
+    """Save current tower names, coordinates, and original channels to a CSV file."""
+    path = filedialog.asksaveasfilename(
+        defaultextension=".csv", filetypes=[("CSV", "*.csv")]
+    )
+    if path:
+        Path(path).write_text(
+            towers_csv(state["names"], state["pos"], state["old"]), encoding="utf-8"
+        )
+        status(state, f"Saved {len(state['names'])} towers to {Path(path).name}.")
+
+
+def on_save(state: AppState) -> None:
+    """Save the solved channel assignment to a JSON file."""
+    if state["final"] is None:
+        status(state, "Nothing to save: no 3-colouring at this radius.")
+        return
+    path = filedialog.asksaveasfilename(
+        defaultextension=".json", filetypes=[("JSON", "*.json")]
+    )
+    if path:
+        text = colouring_json(
+            state["names"], state["final"], state["radius_km"], CHANNEL_NAMES
+        )
+        Path(path).write_text(text, encoding="utf-8")
+        status(state, f"Saved to {Path(path).name}.")
+
+
+def on_find_max_radius(state: AppState) -> None:
+    """Find the largest 3-colourable radius and update the slider."""
+    r_ok, r_fail, st = max_colorable_radius(state["pos"], state["old"])
+    r = RADIUS_MAX_KM if r_fail is None else min(r_ok, RADIUS_MAX_KM)
+    r = max(RADIUS_MIN_KM, int(r / RADIUS_STEP_KM) * RADIUS_STEP_KM)
+    set_radius(state, r)
+    rebuild(state)
+    warn = " (step limit!)" if st != "solved" else ""
+    found = (
+        "Every radius is 3-colourable"
+        if r_fail is None
+        else f"Max R ≈ {r_ok:.3f} km, breaks at {r_fail:.3f} km"
+    )
+    status(state, f"{found}{warn}.\nSlider set to {state['radius_km']:.1f} km.")
 
 
 def poll_sigint(state: AppState) -> None:

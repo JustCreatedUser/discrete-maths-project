@@ -126,9 +126,16 @@ def solve(
     record: bool = True,
     k: int = NUM_COLOURS,
     max_steps: int = MAX_STEPS,
+    forbidden: list[None | int] | None = None
 ) -> tuple[list[Step], Colouring | None, Status]:
     """Backtracking k-colouring, highest degree first. With ``record`` it also
     returns every assign/unassign delta for the animation.
     TODO
     """
     return [], None, "uncolourable"
+
+
+def max_colorable_radius(
+    pos: list[LatLon], forbidden: list[int | None] | None = None
+) -> tuple[float, float | None, Status]:
+    return (0.0, None, "uncolourable")
