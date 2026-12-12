@@ -7,7 +7,10 @@
 - Ohlashennyi Vladyslav
 - Kateryna Bondariuk
 
-## Entry point - **src/main.py**
+## Entry point
+
+Run all commands through `src/main.py`. Use the `map` subcommand to open
+the window, or `--help` to see the commands available in the terminal.
 
 ## Idea
 Program, that let's you determine characteristics of cell towers on a map, so that
@@ -22,7 +25,7 @@ If two towers' radiuses overlap, then they are considered connected and must not
 1. **Distance between towers:** haversine formula
 2. **Depicting cell tower radius as a circle:** finding surrounding points to make a polygon on a map
 3. **Choosing channel for each cell tower:** backtracking
-4. **Finding smallest cell tower radius to choose channels**
+4. **Finding the link radius at which a valid channel assignment becomes impossible**
 5. **Connecting cell towers with overlapping radius**
 
 ## Primary inputs
@@ -37,7 +40,7 @@ name,lat,lon,channel
 ### Channel separation
 JSON file like this:
 ```json
-{"radius_km": 3.0, "towers": {"Bar": "1 channel"}}
+{"radius_km": 3.0, "towers": {"Bar": "1"}}
 ```
 ### Updated towers
 In case user adds towers and wants to save them in the same format, as input .csv file.
@@ -51,18 +54,44 @@ In case user adds towers and wants to save them in the same format, as input .cs
 ## Quick start
 1. `git clone https://github.com/JustCreatedUser/discrete-maths-project --depth 1`
 2. Install dependencies: `uv sync`
-3. Start: `uv run python src/main.py [towers.csv] [-r RADIUS_KM]`
+3. Terminal commands: `uv run python src/main.py --help`
+4. Open the map: `uv run python src/main.py map -f towers_kyiv.csv`
+
+### Terminal examples
+
+Every command accepts `-f FILE` to select a CSV. The bundled Kyiv sample is
+the default. CSV and JSON output goes to the terminal unless you specify
+`-o FILE`. Use the saved CSV as input to the next command.
+
+```bash
+uv run python src/main.py list
+uv run python src/main.py solve --radius 3 -o channels.json
+uv run python src/main.py max-radius
+uv run python src/main.py map -f towers_kyiv.csv
+uv run python src/main.py add "New tower" 50.45 30.53 --channel 6 -o edited.csv
+uv run python src/main.py rename "New tower" "Kyiv East" -f edited.csv -o edited.csv
+uv run python src/main.py remove "Kyiv East" -f edited.csv -o edited.csv
+```
+
+The `--channel` flag on `add` sets the tower's existing channel. The solver
+assigns it a different one. `max-radius` reports the feasible range in
+kilometres. Its upper bound is excluded because links appear at exactly
+that distance.
 
 ## Project structure
 ### `src/main.py`
-Entry point, covering all UI initialisation and binding all logic to visual interactions
+Single entry point for the command line and the map
+### `src/cli.py`
+Argument parsing and terminal commands for editing towers, assigning channels, and finding radius bounds
+### `src/gui.py`
+Map window, animation, and interactive controls
 ### `src/states.py`
 File covering all constant variables and a global `AppState` type
 ### `src/logic.py`
 Source of truth for all calculations
 
 ## Flow schematic
-1.  **start:** `main: parse arguments -> load towers -> build ui -> draw all towers -> poll_sigint`
+1.  **start map:** `main: dispatch map command -> gui: load towers -> build UI -> draw towers`
     
     **draw all towers:** `stop current animation -> create towers and their links -> distribute channels -> redraw circles/paths/markers -> display bottom hint`
 
@@ -73,5 +102,5 @@ Source of truth for all calculations
 6. **close:**      `stop animations -> close the window -> exit`
 7. **Ctrl+C:**     `set global state by quick function -> somewhere later check state -> close`
 8. **radius:**     `slider drag -> when mouse released set global state and draw all towers`
-9. **find max radius:** `check all radius in a descending order -> set slider position -> draw all towers`
+9. **find max radius:** `find the first impossible radius -> choose the largest valid slider value -> redraw the map`
 10. **edit towers in place:** `right-click map -> [add tower (push to global state, draw all towers), edit tower name (find closest tower to click, prompt for new name, rename tower and redraw it)]; click marker -> remove closest tower from state and redraw towers`
