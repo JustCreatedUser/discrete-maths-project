@@ -44,7 +44,7 @@ def load_towers(path: str | Path) -> tuple[list[str], list[LatLon], list[int | N
     """Read ``name,lat,lon[,channel]`` CSV -> (names, positions, original channels).
 
     The channel column is optional; blank means "free".
-    Raises ValueError on bad coordinates, missing names, or unknown channels.
+    Raises ValueError on bad coordinates, missing names, duplicate coordinates, duplicate names, or unknown channels.
     """
     names: list[str] = []
     pos: list[LatLon] = []
@@ -54,9 +54,13 @@ def load_towers(path: str | Path) -> tuple[list[str], list[LatLon], list[int | N
             name = row["name"].strip()
             if not name:
                 raise ValueError("empty tower name")
+            if name in names:
+                raise ValueError("tower name has several occurrences")
             lat, lon = float(row["lat"]), float(row["lon"])
             if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                 raise ValueError(f"{name}: bad lat/lon ({lat}, {lon})")
+            if (lat, lon) in pos:
+                raise ValueError(f"{name}: duplicate coordinates with another tower: {names[pos.index((lat, lon))]}")
             names.append(name)
             pos.append((lat, lon))
             old.append(parse_channel(row.get("channel")))
